@@ -6,3 +6,4 @@ compatibility_date = "2026-12-01"
 binding = "DB"                        # worker.js uses env.DB
 database_name = "vault-links"
 database_id = "68ae340d-a4bd-48ef-83aa-7837208729a5"  # same value as CF_D1_DATABASE_ID in .env
+
