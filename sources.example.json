@@ -1,0 +1,22 @@
+[
+  {
+    "source_id": "movies_old",
+    "vault_channel_id": -1001111111111,
+    "backup_channel_id": -1002222222222,
+    "mode": "backfill",
+    "from_post_link": "https://t.me/c/1234567890/1",
+    "to_post_link": "https://t.me/c/1234567890/500",
+    "active": true,
+    "rights_confirmed": true
+  },
+  {
+    "source_id": "daily",
+    "vault_channel_id": -1001111111111,
+    "backup_channel_id": null,
+    "mode": "live",
+    "from_post_link": "https://t.me/example_channel/120",
+    "to_post_link": null,
+    "active": true,
+    "rights_confirmed": true
+  }
+]

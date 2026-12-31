@@ -1,78 +1,125 @@
-# Link Backup Bot
+# Telegram Vault System
 
-Telegram button-bot: source channel ki posts me jo file-store-bot links hain, unki saari files
-download karke (bina compression) private destination channel me upload karta hai.
-Range select (first post -> last post), pause/stop, retry failed, live status - sab buttons se.
+Source posts → vault → storage bot link → DB channel → targets.
+Har DB post par `▶️ Watch Now` button `https://<domain>/go/<code>` kholta hai.
 
-> Repo **private** rakho. `data/` folder me aapke Telegram account ka session hota hai - kabhi commit mat karo.
+Sirf wahi content daalo jiske use ka aapko adhikaar hai. Protected content, join gate,
+captcha aur ads bypass nahi kiye jaate.
 
-## VPS par deploy (Docker)
+## Hisse
 
-```bash
-git clone <your-repo-url> link-backup-bot && cd link-backup-bot
+| Process | Kaam |
+| --- | --- |
+| `app.userbot` | ingest, vault, links, commands, backup, recovery |
+| `app.publisher` | DB channel posts (clone bot ka token) |
+| `app.forwarder` | IST slots par targets mein bhejna |
+| `app.control_bot` | admin menu, alerts (alag admin bot) |
+| `app.supervisor` | upar ke chaaron ko chalata hai, `/` health check |
+| `worker/` | Cloudflare `/go/<code>` redirect |
 
-# 1) Pehli baar: interactive login (API ID/HASH, bot token, QR scan)
-docker compose run --rm bot
-#    -> QR scan karo (Telegram > Settings > Devices > Link Desktop Device)
-#    -> "READY -> open @yourbot" dikhe to Ctrl+C
+## 1. Taiyari
 
-# 2) Background me chalao
-docker compose up -d --build
-docker compose logs -f bot
-```
+- Storage bot clone: database channel, auto-delete aur ads set karo. **Permanent Link OFF.**
+- Control bot: BotFather se alag bot, usme ek baar **Start** dabao.
+- Channels: vault, vault backup, DB channel, targets, database backup (private).
+- Admin banao:
+  - **Userbot account:** sab channels mein, post aur delete permission ke saath.
+  - **Clone bot:** vaults, apna database channel, DB channel aur targets mein.
 
-Phir Telegram me apna bot kholo aur `/start` dabao.
+## 2. Cloudflare (ek baar)
 
-- API ID / HASH: https://my.telegram.org -> API development tools
-- Bot token: @BotFather -> /newbot
-- API_ID, API_HASH, BOT_TOKEN environment variables bhi chalte hain (compose `environment:` me daal sakte ho).
-- QR doosre device se scan karna. Phone-number login chahiye to: `docker compose run --rm bot python /app/bot.py --code`
+`worker` folder mein:
 
-## Update
-```bash
-git pull && docker compose up -d --build
-```
-Login/session `data/` me rehta hai, dobara login nahi karna padta.
+    npx wrangler login
+    npx wrangler d1 create vault-links
+    # database_id ko wrangler.toml aur .env mein daalo
+    npx wrangler d1 execute vault-links --remote --file=schema.sql
+    npx wrangler deploy
 
-## Bina Docker
-```bash
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-python bot.py
-```
+Dashboard mein apna domain Worker par jodo, aur D1 Edit permission wala API token banao.
+`https://<domain>/health` par `ok` aana chahiye.
 
-## Kaise kaam karta hai (har link ke liye, ek-ek karke)
-1. File bot me link open -> files aate hi parallel download + upload (sequence zaroori nahi, bina compression)
-2. Promo files skip (Promo skip menu me image + caption save karo)
-3. Destination me pehle source ki **original post forward** (caption ke saath), uske niche files (bina caption)
-4. File bot ki chat se saare messages delete
+## 3. Setup
 
-## Bot me
-- Promo skip: promo message (image + caption) forward karo, ya 'Skip last file' ON karo
-- Source / Destination channel chuno
-- Range: Set FROM post / Set TO post (forward, link ya message ID)
-- Scan & Start -> Status (live), Pause, Resume, Stop
-- Retry failed, Auto new posts ON/OFF
-- Parallel files (speed), Reset downloaded (current range ya sab)
+    cp .env.example .env
+    pip install -r requirements.txt
+    python -m app.config --gen-keys     # ek hi baar; teeno keys offline save karo
+    # .env bharo, phir environment variables load karke:
+    python -m app.config --check
+    python -m app.login                 # userbot session
 
-## Flood wait - kya fix hua
-- **Batch forward**: files ek-ek karke nahi, 20-20 ki ek request me forward hoti hain (requests bahut kam).
-- **Pacing**: send / forward / delete ke beech gap, links ke beech bhi gap (random jitter ke saath).
-- **Flood aaye to**: bot naye actions rok deta hai, wait poora karke wahin se aage chalta hai - link fail nahi hota.
-  Status me `Flood wait` ka live countdown dikhta hai.
-- **Auto slow-down**: flood ke baad speed apne aap kam hoti hai, phir dheere-dheere wapas badhti hai.
-- **🛡 Pace** button: Normal / Slow / Slowest - zyada flood aaye to Slow ya Slowest rakho.
-- Flood ke time download/upload ko "idle" ya "timeout" nahi gina jata; flood par forward se download+upload fallback nahi hota.
-- Channel list 60s cache hoti hai, username ek baar resolve hota hai, scan flood par wahin se resume hota hai.
+Chalana (Docker):
 
-Tuning (bot.py ke upar): `FWD_BATCH`, `FWD_GAP`, `ACTION_GAP`, `DELAY_BETWEEN_LINKS`. Font style band karna ho: `FANCY = False`.
+    docker build -t vault .
+    docker run -it --env-file .env vault python -m app.login
+    docker run -d --restart unless-stopped --env-file .env -p 8000:8000 vault
 
-## Auto promo skip
-File bot ka promo har baar alag ho sakta hai, par hamesha 1 image + bada caption hota hai.
-Promo skip menu me **🖼 Auto: ON** ho to aisi file (image + caption `📏 Min` akshar ya zyada) apne aap skip hoti hai.
-Min badalne ke liye 📏 button dabao (60 / 100 / 150 / 250 / 400). Normal files ke caption se bada rakho.
+Sirf **ek** replica, aisi hosting par jo sleep na kare. `/` health URL par bahar ka uptime
+monitor lagao: poora server band hone par control bot bhi alert nahi bhej sakta.
 
-## Keep caption (🏷)
-Asli files par hamesha ek hi caption hota hai (default: `premium on @desimembershiprobot`).
-Promo skip menu me **🏷 Caption: ON** ho to: wahi caption ya bina caption = asli file, **koi bhi aur caption = promo, skip**.
-Caption badalna ho to **✏️ Set caption** dabake naya bhejo.
+## 4. Pehli configuration (userbot ke Saved Messages mein)
+
+    /storagedb -100...                   clone ka database channel
+    /setbot 123456:token                 storage bot
+    /addsource test -100<vault> https://t.me/c/<id>/1 https://t.me/c/<id>/3 rights=yes
+    /addtarget -100... first_last
+    /slot add -100... 09:00 PM 10
+    /cfcheck
+    /help                                baaki saare commands
+
+`/addsource` mein `to_link` na do to source **live** ho jata hai. Backup ke liye
+`backup=-100...` jodo. `sources.example.json` sirf fields samjhane ke liye hai; code use
+nahi padhta.
+
+## Promo skip (purane Telethon bot ke rules)
+
+- `/skip first on` (default): file bot ki pehli file promo maan kar chhodi jaati hai.
+  **Agar koi bot promo nahi bhejta, to uski pehli asli file chhoot jayegi** (`/skip first off`).
+- `/skip rescue on` (default): promo aakhir mein aaye aur kuch na bache, to pehli file le li jaati hai.
+- `/skip last on|off`, `/wl add <caption ya @bot>`.
+- Promo ko Saved Messages mein forward karke us par reply mein `/promo add`.
+
+## 5. Storage bot ban ho jaye
+
+1. Naya clone banao; database channel, auto-delete, ads set karo.
+2. Use vaults, database channel, DB channel aur targets mein admin banao.
+3. Naya database channel ho to `/storagedb`, phir `/setbot <naya token>`.
+4. `/health` se progress dekho; `/restore <code>` se koi link pehle banwao.
+
+Seemayein:
+
+- Badi library mein recovery **turant nahi** hoti. Tab tak `/go/` "restoring" page dikhata hai.
+- Purane direct `t.me/<bot>` links (permalink OFF wale posts) redirect nahi ho sakte.
+- Purane clone ke users ko naye bot par **Start** dabana hoga.
+
+## 6. Baaki kaam
+
+- **Takedown:** `/takedown <code>` DB post, target copies, D1 row, vault, backup aur clone
+  database copy (aakhri 3000 messages) hatata hai. Jo na hata, wo reply mein likha aata hai.
+- **Vault kho jaye:** `/restorevault <source_name> <new_vault_id>`.
+- **Database restore:** naya khali `MONGO_DB`, phir `python -m app.dbbackup restore <file>`.
+  STOP ALL on ho jata hai. Backup ke baad bheje gaye posts dobara ja sakte hain, isliye
+  channels check karke hi `/startall`.
+- **D1 dobara bharna:** `python -m app.dbbackup rebuild-d1`.
+
+## 7. Tests
+
+    python -m unittest discover -s tests -t .
+    node --test tests/test_worker.mjs
+    MONGO_TEST_URI=mongodb://localhost:27017 python -m unittest tests.test_db
+
+## 8. Live check (abhi verify nahi hua)
+
+Tests nakli Telegram, MongoDB aur Cloudflare par chale hain. Asli content se pehle test
+channels par 3 files ke saath ye sab dekho:
+
+- [ ] `login.py` aur restart ke baad private channels padhna
+- [ ] single `/link` aur `/batch` (count/range match, warna `needs_review`)
+- [ ] album ka vault copy aur captions
+- [ ] DB post ke dono buttons, aur target copy mein bhi
+- [ ] `/go/` link aapke bot mein sahi file kholta hai
+- [ ] process ko publish ke beech band karke: duplicate post na aaye
+- [ ] galat token par `/setbot` kuch na badle
+- [ ] doosre test clone par `/setbot`: links dobara banein
+- [ ] `/takedown`, database backup aur restore
+- [ ] QR login (sabse kam bharosemand; fail ho to `login.py`)

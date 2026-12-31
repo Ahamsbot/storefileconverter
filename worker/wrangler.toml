@@ -1,0 +1,8 @@
+name = "vault-links"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"                        # worker.js uses env.DB
+database_name = "vault-links"
+database_id = "PASTE_D1_DATABASE_ID"  # same value as CF_D1_DATABASE_ID in .env

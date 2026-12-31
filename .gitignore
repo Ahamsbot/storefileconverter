@@ -1,9 +1,17 @@
-# NEVER commit these - they give full access to your Telegram account
-data/
+# secrets
+.env
+.env.*
+!.env.example
 *.session
 *.session-journal
-config.json
-state.json
-.env
-venv/
+sources.json
+# database backups
+vaultdb-*.bin
+# generated
 __pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.wrangler/
+.dev.vars
